@@ -1,16 +1,7 @@
-## What changed?
-<!-- Link the Issue and summarize the deliverable. -->
+## What changed and why?
 
-## Why this approach?
-<!-- Alternatives/trade-offs when meaningful. -->
+<!-- Describe the app behavior or technical issue. Reference the team tracker item when available. -->
 
-## How was it tested?
-- [ ] Tests or manual verification described
-- [ ] Missing-data and failure cases considered
-- [ ] Desktop/mobile checked where relevant
+## How was it checked?
 
-## Evidence, risks and limitations
-<!-- Screenshots or demo link, remaining issues, known limitations. -->
-
-## Integration notes
-<!-- Contracts changed? Other members notified? -->
+<!-- Give the steps you ran, what you observed, and any remaining limitations. Use test data. -->
