@@ -1,14 +1,6 @@
 # Contributing to Novel Curator
 
-## Governance
-The project lead sets priorities, assigns issues, and makes final scope and integration decisions. Contributors own the delivery of assigned issues, propose alternatives with evidence, and report blockers early.
-
-## Workflow
-1. Take an assigned GitHub Issue and confirm acceptance criteria.
-2. Create a branch, e.g. `feat/novel-card` or `research/metadata-sources`.
-3. Implement a small change and test it.
-4. Open a pull request referring to the Issue.
-5. Explain what changed, why, how it was tested, and known limitations.
-6. Obtain review before merging to `main` under team policy.
-
-Use clear commits and don't commit secrets or personal research-participant data. Record consequential trade-offs in `docs/ENGINEERING_DECISIONS.md`.
+1. Pick a prioritized issue in the team’s Drive tracker. Agree on the reader behavior or technical outcome the change should support. The [project documentation folder](https://drive.google.com/drive/folders/1PUgzISJef30XQXWEBgsZSJJQkJNP8QNe) contains the tracker, current requirements, and decisions.
+2. Make the app change on a branch. Run `python server.py` and check the affected reader path using a test account.
+3. Open a pull request to `main`. Summarize the change, how to check it, and any known limitations. Ask for review before integration. Keep participant identities, reader responses, credentials, and personal local database changes out of commits.
+4. Link the pull request or commit from the tracker. When a team member prepares a build for reader testing, record its full commit SHA in the corresponding Drive SRS and test record. Keep interview material, survey results, and review reports in Drive.
