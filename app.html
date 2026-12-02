@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Novel Curator - Candidate Reader (v0.1 Prototype)</title>
+  <style>
+    :root {
+      --bg-color: #0f172a;
+      --card-bg: #1e293b;
+      --accent-blue: #38bdf8;
+      --accent-green: #22c55e;
+      --accent-red: #ef4444;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --border-color: #334155;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+
+    body {
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      padding: 1rem;
+    }
+
+    header {
+      width: 100%;
+      max-width: 480px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.75rem 0;
+      border-bottom: 1px solid var(--border-color);
+      margin-bottom: 1rem;
+    }
+
+    h1 { font-size: 1.25rem; font-weight: 700; color: var(--accent-blue); }
+
+    .stats { font-size: 0.85rem; color: var(--text-muted); }
+    .stats span { font-weight: bold; color: var(--text-main); }
+
+    /* Filter Bar */
+    .filter-container {
+      width: 100%;
+      max-width: 480px;
+      margin-bottom: 1rem;
+      display: flex;
+      gap: 0.5rem;
+    }
+
+    select, input {
+      background: var(--card-bg);
+      color: var(--text-main);
+      border: 1px solid var(--border-color);
+      padding: 0.5rem;
+      border-radius: 6px;
+      font-size: 0.85rem;
+      outline: none;
+    }
+
+    select { flex: 1; }
+
+    /* Card Layout */
+    .card-container {
+      width: 100%;
+      max-width: 480px;
+      height: 580px;
+      position: relative;
+      perspective: 1000px;
+    }
+
+    .card {
+      background-color: var(--card-bg);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      padding: 1rem;
+      overflow-y: auto;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+      position: absolute;
+      top: 0;
+      left: 0;
+      transition: transform 0.2s ease, opacity 0.2s ease;
+    }
+
+    .cover-img {
+      width: 100%;
+      height: 220px;
+      object-fit: cover;
+      border-radius: 8px;
+      background-color: #090d16;
+      margin-bottom: 0.75rem;
+    }
+
+    .title { font-size: 1.15rem; font-weight: 700; margin-bottom: 0.25rem; }
+    .author { font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.5rem; }
+
+    .badges { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.75rem; }
+    .badge {
+      background: rgba(56, 189, 248, 0.1);
+      color: var(--accent-blue);
+      font-size: 0.7rem;
+      padding: 0.2rem 0.5rem;
+      border-radius: 4px;
+      border: 1px solid rgba(56, 189, 248, 0.2);
+    }
+    .badge-status {
+      background: rgba(34, 197, 94, 0.1);
+      color: var(--accent-green);
+      border-color: rgba(34, 197, 94, 0.2);
+    }
+
+    .synopsis {
+      font-size: 0.85rem;
+      line-height: 1.45;
+      color: #cbd5e1;
+      white-space: pre-line;
+    }
+
+    /* Controls */
+    .controls {
+      width: 100%;
+      max-width: 480px;
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
+      margin-top: 1rem;
+    }
+
+    .btn {
+      flex: 1;
+      padding: 0.85rem;
+      border: none;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 1rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      transition: opacity 0.15s ease, transform 0.1s ease;
+    }
+    .btn:active { transform: scale(0.98); }
+
+    .btn-skip { background-color: var(--accent-red); color: white; }
+    .btn-shortlist { background-color: var(--accent-green); color: white; }
+
+    /* Completion Screen */
+    .complete-screen {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      text-align: center;
+      padding: 2rem;
+    }
+    .complete-screen h2 { color: var(--accent-blue); margin-bottom: 0.5rem; }
+    .complete-screen p { color: var(--text-muted); margin-bottom: 1.5rem; font-size: 0.9rem; }
+
+    .shortlist-view {
+      width: 100%;
+      max-width: 480px;
+      margin-top: 1.5rem;
+      border-top: 1px solid var(--border-color);
+      padding-top: 1rem;
+    }
+    .shortlist-view h3 { font-size: 1rem; margin-bottom: 0.5rem; }
+    .shortlist-item {
+      background: var(--card-bg);
+      padding: 0.5rem 0.75rem;
+      border-radius: 6px;
+      margin-bottom: 0.5rem;
+      font-size: 0.85rem;
+      display: flex;
+      justify-content: space-between;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Novel Curator</h1>
+    <div class="stats">
+      Evaluated: <span id="stat-evaluated">0</span> | Shortlisted: <span id="stat-shortlisted">0</span>
+    </div>
+  </header>
+
+  <div class="filter-container">
+    <select id="genre-select" onchange="applyFilter()">
+      <option value="ALL">All Genres</option>
+      <option value="Action">Action</option>
+      <option value="Adventure">Adventure</option>
+      <option value="Fantasy">Fantasy</option>
+      <option value="Comedy">Comedy</option>
+      <option value="Drama">Drama</option>
+      <option value="Xianxia">Xianxia</option>
+      <option value="Romance">Romance</option>
+    </select>
+  </div>
+
+  <div class="card-container">
+    <div id="active-card" class="card">
+      <img id="card-img" src="" alt="Cover" class="cover-img">
+      <div id="card-title" class="title">Loading...</div>
+      <div id="card-author" class="author"></div>
+      <div id="card-badges" class="badges"></div>
+      <div id="card-synopsis" class="synopsis"></div>
+    </div>
+
+    <div id="complete-screen" class="complete-screen card">
+      <h2>Session Complete!</h2>
+      <p id="complete-summary">You have evaluated all candidate cards for this selection.</p>
+      <button class="btn btn-shortlist" onclick="resetSession()">Restart Session</button>
+    </div>
+  </div>
+
+  <div class="controls" id="controls-bar">
+    <button class="btn btn-skip" onclick="handleDecision('SKIP')">❌ Skip (←)</button>
+    <button class="btn btn-shortlist" onclick="handleDecision('SHORTLIST')">⭐ Shortlist (→)</button>
+  </div>
+
+  <div class="shortlist-view">
+    <h3>Your Shortlist (<span id="shortlist-count">0</span>)</h3>
+    <div id="shortlist-list"></div>
+  </div>
+
+  <script>
+    // Embedded sample dataset matching raw scraping structure
+    const rawDataset = [
+      {
+        id: "novelupdates-trash-of-the-counts-family",
+        title: "Trash of the Count’s Family",
+        author: "Yu Ryeo Han, 유려한",
+        synopsis: "When I opened my eyes, I was inside a novel.\n\nI became a part of that novel as the trash of the Count’s family...",
+        genres: ["Action", "Adventure", "Drama", "Fantasy"],
+        status: "completed",
+        coverUrl: "https://cdn.novelupdates.com/images/2022/10/Trash-of-the-Counts-Family.jpg"
+      },
+      {
+        id: "novelupdates-the-founder-of-diabolism",
+        title: "The Founder of Diabolism",
+        author: "Mò Xiāng Tóngxiù, 墨香铜臭",
+        synopsis: "As the grandmaster of demonic cultivation, Wei Wuxian roamed the world, hated by millions for committing acts of necromancy...",
+        genres: ["Adventure", "Drama", "Mystery", "Xianxia"],
+        status: "completed",
+        coverUrl: "https://cdn.novelupdates.com/images/2018/08/2980391bfdb389f26a2f4aca82081514.jpg"
+      },
+      {
+        id: "novelupdates-everyone-else-is-a-returnee",
+        title: "Everyone Else is a Returnee",
+        author: "Toika, Toy Car",
+        synopsis: "Yu Ilhan was always the one left behind. Left out of cliques in school. Left out of social invitations...",
+        genres: ["Action", "Adventure", "Comedy", "Fantasy"],
+        status: "completed",
+        coverUrl: "https://cdn.novelupdates.com/images/2020/12/Everyone-Else-is-a-Returnee.jpeg"
+      },
+      {
+        id: "novelupdates-lord-of-the-mysteries",
+        title: "Lord of the Mysteries",
+        author: "Cuttlefish That Loves Diving",
+        synopsis: "With the rising tide of steam power and machinery, who can come close to being a Beyonder?",
+        genres: ["Drama", "Horror", "Mystery", "Fantasy"],
+        status: "completed",
+        coverUrl: "https://cdn.novelupdates.com/images/2018/11/Lord-of-the-Mysteries.jpeg"
+      }
+    ];
+
+    // Core State Manager
+    let queue = [];
+    let currentIndex = 0;
+    let shortlisted = [];
+    let evaluatedCount = 0;
+
+    function initEngine(genreFilter = "ALL") {
+      if (genreFilter === "ALL") {
+        queue = [...rawDataset];
+      } else {
+        queue = rawDataset.filter(n => n.genres.includes(genreFilter));
+      }
+      currentIndex = 0;
+      renderCurrentCard();
+    }
+
+    function renderCurrentCard() {
+      const activeCard = document.getElementById('active-card');
+      const completeScreen = document.getElementById('complete-screen');
+      const controlsBar = document.getElementById('controls-bar');
+
+      if (currentIndex >= queue.length) {
+        activeCard.style.display = 'none';
+        completeScreen.style.display = 'flex';
+        controlsBar.style.display = 'none';
+        document.getElementById('complete-summary').innerText = 
+          `Session complete! Evaluated ${evaluatedCount} novels. ${shortlisted.length} shortlisted.`;
+        return;
+      }
+
+      activeCard.style.display = 'flex';
+      completeScreen.style.display = 'none';
+      controlsBar.style.display = 'flex';
+
+      const novel = queue[currentIndex];
+      document.getElementById('card-img').src = novel.coverUrl || '[link removed]';
+      document.getElementById('card-title').innerText = novel.title;
+      document.getElementById('card-author').innerText = `by ${novel.author}`;
+      document.getElementById('card-synopsis').innerText = novel.synopsis;
+
+      const badgesContainer = document.getElementById('card-badges');
+      badgesContainer.innerHTML = '';
+      
+      const statusBadge = document.createElement('span');
+      statusBadge.className = 'badge badge-status';
+      statusBadge.innerText = novel.status;
+      badgesContainer.appendChild(statusBadge);
+
+      novel.genres.forEach(g => {
+        const b = document.createElement('span');
+        b.className = 'badge';
+        b.innerText = g;
+        badgesContainer.appendChild(b);
+      });
+
+      updateStats();
+    }
+
+    function handleDecision(action) {
+      if (currentIndex >= queue.length) return;
+
+      const currentNovel = queue[currentIndex];
+      if (action === 'SHORTLIST') {
+        shortlisted.push(currentNovel);
+      }
+
+      evaluatedCount++;
+      currentIndex++;
+      renderCurrentCard();
+      renderShortlistUI();
+    }
+
+    function updateStats() {
+      document.getElementById('stat-evaluated').innerText = evaluatedCount;
+      document.getElementById('stat-shortlisted').innerText = shortlisted.length;
+    }
+
+    function renderShortlistUI() {
+      const listContainer = document.getElementById('shortlist-list');
+      document.getElementById('shortlist-count').innerText = shortlisted.length;
+      listContainer.innerHTML = '';
+
+      shortlisted.forEach(n => {
+        const item = document.createElement('div');
+        item.className = 'shortlist-item';
+        item.innerHTML = `<span><strong>${n.title}</strong></span><span>${n.genres[0] || ''}</span>`;
+        listContainer.appendChild(item);
+      });
+    }
+
+    function applyFilter() {
+      const selectedGenre = document.getElementById('genre-select').value;
+      initEngine(selectedGenre);
+    }
+
+    function resetSession() {
+      shortlisted = [];
+      evaluatedCount = 0;
+      renderShortlistUI();
+      applyFilter();
+    }
+
+    // Keyboard controls binding (Left Arrow = Skip, Right Arrow = Shortlist)
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft') handleDecision('SKIP');
+      if (e.key === 'ArrowRight') handleDecision('SHORTLIST');
+    });
+
+    // Initialize on load
+    initEngine("ALL");
+  </script>
+</body>
+</html>
