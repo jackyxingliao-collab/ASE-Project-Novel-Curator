@@ -2,36 +2,30 @@
 
 Novel Curator is an interactive web app for reviewing novels, discovering personalized recommendations, and building a personal shortlist.
 
-## Running the project
+## Running Prototype 2
 
-No package installation or external dependencies are required.
+Use the [P2 hybrid guide](../Hien/P2-HYBRID-RUN.md) to run the current Node app, rehearse with Ngan’s catalogue, or deploy.
 
-### Option 1: Python Backend Server (Recommended)
-Runs the application with direct live persistence to `data/users.json`:
+## Prototype 1 structure
 
-```powershell
-python server.py
-```
-
-### Option 2: Static HTTP Server
-Runs the application using a static file server with browser `localStorage` persistence:
-
-```powershell
-py -m http.server 8000
-```
-
-After starting either server, open `http://localhost:8000` in your browser.
-
-## Structure
+The sections below document the original P1 implementation. The Python backend and its local account fixtures have been archived.
 
 ```text
-index.html       Page structure & recommendation UI
-styles.css       Responsive interface, badges, and taste profile styling
-app.js           Recommendation algorithm, preference weighting, filters, sessions
-server.py        Lightweight HTTP & API server (persists live data to data/users.json)
-data/
-├── novels.json  Novel catalog (genres, tags, authors, status, synopsis, covers)
-└── users.json   Account database, preference weights, and user data seed
+app/
+├── index.html       Page structure & recommendation UI
+├── styles.css       Responsive interface, badges, and taste profile styling
+├── app.js           Recommendation algorithm, filters, and sessions
+├── Novel Curator.png
+├── backend/
+│   ├── server.py    Lightweight HTTP & API server
+│   └── db.py        SQLite persistence and account management
+└── data/
+    ├── novels.json       Novel catalog
+    ├── users.json        Seed account data
+    ├── sample-novels.json Test data
+    └── novel_curator.db  SQLite user database
+.github/              GitHub templates
+project-notes/        Project overview and recommendation design
 ```
 
 ## Features
@@ -58,9 +52,9 @@ data/
 
 ## User Data & Storage
 
-`data/users.json` serves as the central account and user data store.
+`app\data\novel_curator.db` is the account and user data store when using the backend.
 
-- **When running with `server.py`**: All user actions (shortlisting, skipping, preference weight updates, registering new accounts) are automatically synced and saved directly to `data/users.json` on disk in real time.
+- **When running with the backend server**: User actions are saved to SQLite in `app\data\novel_curator.db`. `app\data\users.json` provides seed account data.
 - **When running with `py -m http.server`**: The app gracefully falls back to browser `localStorage` under keys `novel-curator:users` and `novel-curator:<userId>`.
 
 Demo login credentials:

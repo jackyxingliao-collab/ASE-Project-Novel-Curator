@@ -1,7 +1,9 @@
 # Personalized Recommendation Algorithm & Preference Weighting Plan
 
+This is the Prototype 1 design plan. The [P2 hybrid guide](../Hien/P2-HYBRID-RUN.md) describes the current app and storage.
+
 ## 1. Problem Statement & Motivation
-Currently, the prototype presents novels strictly in the fixed array order of `data/novels.json`. 
+Currently, the prototype presents novels strictly in the fixed array order of `app/data/novels.json`. 
 - **No Personalization**: A user shortlisting Xianxia/Fantasy novels continues to be served arbitrary, unrelated novels (e.g. Modern Romance or Slice-of-Life).
 - **No Weights**: Interactions (Shortlist, Skip) do not influence future candidate prioritization.
 - **Cold vs. Warm Experience**: The prototype does not adapt or reflect user tastes.
@@ -32,7 +34,7 @@ flowchart TD
     
     PositiveSignal --> UserProfile
     NegativeSignal --> UserProfile
-    UserProfile --> Storage["Persist in users.json & localStorage"]
+    UserProfile --> Storage["Persist in app/data/users.json & localStorage"]
 ```
 
 ---
@@ -73,7 +75,7 @@ $$\text{Score}(N) = 2.0 \sum_{g \in N.\text{genres}} W_u^{\text{genre}}(g) + 1.0
 
 ## 4. Implementation Steps
 
-1. **Dataset Normalization in `app.js`**:
+1. **Dataset Normalization in `app/app.js`**:
    - Extract and preserve `tags` and `coverUrl` during catalog normalization.
 2. **Preference Engine & Scoring**:
    - Add weight calculation, scoring, match percentage scaling, and explanation builder.
@@ -84,7 +86,7 @@ $$\text{Score}(N) = 2.0 \sum_{g \in N.\text{genres}} W_u^{\text{genre}}(g) + 1.0
    - Add **Taste Profile** card in the sidebar showing top positive genres/tags with score points and a reset button.
    - Display real novel cover image with placeholder fallback.
 4. **Data Persistence**:
-   - Persist user preferences in `data/users.json` via `server.py` and synchronize with `localStorage`.
+   - Persist user preferences in `app/data/users.json` via `app/backend/server.py` and synchronize with `localStorage`.
 5. **Testing & Verification**:
    - Verify dynamic re-ranking upon shortlisting and skipping.
    - Verify persistence across page refresh (F5).

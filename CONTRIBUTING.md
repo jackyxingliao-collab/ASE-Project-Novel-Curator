@@ -11,4 +11,4 @@ The project lead sets priorities, assigns issues, and makes final scope and inte
 5. Explain what changed, why, how it was tested, and known limitations.
 6. Obtain review before merging to `main` under team policy.
 
-Use clear commits and don't commit secrets or personal research-participant data. Record consequential trade-offs in `docs/ENGINEERING_DECISIONS.md`.
+Use clear commits and don't commit secrets or personal research-participant data. Record consequential trade-offs in GitHub Issues or pull requests.

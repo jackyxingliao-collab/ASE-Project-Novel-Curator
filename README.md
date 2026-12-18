@@ -3,6 +3,8 @@
 **COMP 8117 — Advanced Software Engineering | SPLASH Learning Pathway**  
 University of Windsor · Fall 2026 · Four-member team
 
+The P2 app runs from [app/](app/). See the [P2 hybrid guide](Hien/P2-HYBRID-RUN.md) for local testing and deployment.
+
 ## The problem
 
 How can web-novel readers find a novel they would enjoy **faster and more effectively** than with their current discovery methods?
@@ -44,7 +46,7 @@ Workstreams for the first iteration:
 3. Novel-selection/application logic.
 4. User interface and deployment.
 
-See [Project Brief](docs/PROJECT_BRIEF.md), [Data Contract](docs/DATA_CONTRACT.md), and [Engineering Decision Log](docs/ENGINEERING_DECISIONS.md).
+See [Project Overview](project-notes/PROJECT_OVERVIEW.md) for a technical summary and [CONTRIBUTING.md](CONTRIBUTING.md) for the team workflow.
 
 ## Working process
 
@@ -52,7 +54,7 @@ See [Project Brief](docs/PROJECT_BRIEF.md), [Data Contract](docs/DATA_CONTRACT.m
 - Use a dedicated branch for each development issue and open a pull request to `main`.
 - Describe testing, limitations and important engineering reasoning in the pull request.
 - Do not commit API keys, passwords, respondent identities, or other sensitive information.
-- Record substantial alternatives and trade-offs in the decision log.
+- Record substantial alternatives and trade-offs in GitHub Issues or pull requests.
 
 ## SPLASH checkpoints
 

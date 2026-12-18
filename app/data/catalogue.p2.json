@@ -1,0 +1,10 @@
+{
+  "catalogueVersion": "SYNTHETIC-1",
+  "novels": [
+    {"id":"test-1","title":"Glass Orchard","synopsis":"An orchard remembers lost winters.","origin":"JP","genres":["Fantasy"],"tags":["Travel"],"author":null,"status":null,"sourceUrl":"https://example.invalid/1","readingUrl":null,"chapterCount":null,"rating":null},
+    {"id":"test-2","title":"Lantern Road","synopsis":"A courier relights a forgotten path.","origin":"JP","genres":["Romance"],"tags":["Travel"],"author":null,"status":null,"sourceUrl":"https://example.invalid/2","readingUrl":null,"chapterCount":null,"rating":null},
+    {"id":"test-3","title":"Salt Palace","synopsis":"A queen inherits a flooded city.","origin":"KR","genres":["Fantasy"],"tags":["Travel"],"author":null,"status":null,"sourceUrl":"https://example.invalid/3","readingUrl":null,"chapterCount":null,"rating":null},
+    {"id":"test-4","title":"The Other Moon","synopsis":"A traveler bargains with a second moon.","origin":"JP","genres":["Fantasy"],"tags":["Horror"],"author":null,"status":null,"sourceUrl":"https://example.invalid/4","readingUrl":null,"chapterCount":null,"rating":null},
+    {"id":"test-5","title":"Mist Letters","synopsis":"A postmaster reads the weather.","origin":null,"genres":["Fantasy"],"tags":["Travel"],"author":null,"status":null,"sourceUrl":"https://example.invalid/5","readingUrl":null,"chapterCount":null,"rating":null}
+  ]
+}

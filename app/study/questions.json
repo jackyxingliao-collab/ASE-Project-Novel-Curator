@@ -1,0 +1,95 @@
+{
+  "q1": {
+    "label": "Shortlisting",
+    "prompt": "Did you shortlist at least one novel this visit that you genuinely consider worth checking out?",
+    "choices": [
+      "Yes",
+      "No",
+      "Unsure"
+    ]
+  },
+  "q2": {
+    "label": "Prior interest",
+    "prompt": "Before this visit, which best described [title]?",
+    "choices": [
+      "New to me",
+      "Knew it but had no plan to try it",
+      "Already planned to try it",
+      "Already read some or all",
+      "Unsure"
+    ]
+  },
+  "q3": {
+    "label": "Contribution",
+    "prompt": "Did Novel Curator contribute to your decision to shortlist [title]?",
+    "choices": [
+      "Yes",
+      "No",
+      "Unsure"
+    ]
+  },
+  "q4": {
+    "label": "Overall benefit",
+    "prompt": "Compared with how you usually find and select translated web novels, how was your overall experience of finding worthwhile candidates here?",
+    "choices": [
+      "Much better",
+      "A little better",
+      "About the same",
+      "A little worse",
+      "Much worse",
+      "Unable to compare"
+    ]
+  },
+  "q5": {
+    "label": "Ease",
+    "prompt": "Compared with your usual methods, how easy or difficult was it to decide whether a novel was worth checking out?",
+    "choices": [
+      "Much easier",
+      "A little easier",
+      "About the same",
+      "A little harder",
+      "Much harder",
+      "Unable to compare"
+    ]
+  },
+  "q6": {
+    "label": "Fit",
+    "prompt": "Thinking about the whole session, how well did the suggested novels fit what you felt like reading?",
+    "choices": [
+      "Very well",
+      "Fairly well",
+      "Neither well nor poorly",
+      "Fairly poorly",
+      "Very poorly"
+    ]
+  },
+  "q7": {
+    "label": "Variety",
+    "prompt": "How would you describe the variety of novels suggested to you?",
+    "choices": [
+      "Very varied",
+      "Fairly varied",
+      "Neither varied nor repetitive",
+      "Fairly repetitive",
+      "Very repetitive",
+      "Unable to assess"
+    ]
+  },
+  "q8": {
+    "label": "Information",
+    "prompt": "Did Novel Curator provide enough information to decide whether a novel was worth investigating?",
+    "choices": [
+      "Always",
+      "Usually",
+      "Sometimes",
+      "Rarely",
+      "Never",
+      "Unable to assess"
+    ]
+  },
+  "q9": {
+    "label": "Optional comment",
+    "prompt": "What helped or hindered your ability to find and evaluate novels?",
+    "choices": null
+  }
+}

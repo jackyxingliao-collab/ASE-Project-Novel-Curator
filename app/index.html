@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="Discover novels with a swipe and build your personal shortlist." />
+    <title>Novel Curator</title>
+    <link href="data:image/x-icon;base64,AAABAAEAEBAQAAEABAAoAQAAFgAAACgAAAAQAAAAIAAAAAEABAAAAAAAgAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAF0tlALe3twBbW1sAmZmZAAQhMQAQLlIAEz5UAAolRAAFEBYA1tbWAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAmZAAAAAAAAloiZAAAAAAlqJIiZAAAAlqJCJFiZAAlqJohCJFiZlqJnEYhCJFhVJhEREYhCQFVhEYEREYgwVnEYERGBEYVVZxERGBEXUABVYRGBERUAAABVYRERUAAAAABVYXUAAAAAAABVUAAAAAAAAAAAAAD//wAA+P8AAPA/AADgDwAAwAMAAIAAAAAAAAAAAAEAAAABAAAAAAAAAAEAAMADAADwBwAA/A8AAP8fAAD//wAA" rel="icon" type="image/x-icon" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="app-header">
+        <div class="brand">
+          <img class="brand-logo" src="./Novel%20Curator.png" alt="Novel Curator logo" />
+          <span class="brand-title">Novel Curator</span>
+        </div>
+
+        <nav class="nav-tabs" role="tablist" aria-label="Main navigation">
+          <button type="button" class="nav-tab active" id="tab-discover" role="tab" aria-selected="true">
+            Discover
+          </button>
+          <button type="button" class="nav-tab" id="tab-profile" role="tab" aria-selected="false">
+            Shortlist <span class="tab-badge" id="shortlist-count">0</span>
+          </button>
+        </nav>
+
+        <div class="header-actions">
+          <button type="button" id="study-open" class="study-button">Study feedback</button>
+          <button type="button" class="icon-btn" id="search-toggle-btn" aria-label="Toggle search and filters" aria-expanded="false" title="Search & Filter">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <span class="filter-dot" id="filter-active-dot" hidden></span>
+          </button>
+        </div>
+      </header>
+
+      <p id="synthetic-note" class="status-message" hidden>Synthetic catalogue for rehearsal. The titles are fictional.</p>
+      <p id="product-warning" class="status-message" hidden role="alert">Browser storage is unavailable. Your recent changes might be lost when you leave.</p>
+
+      <div class="filters-drawer" id="filters-drawer" hidden>
+        <form class="filters" id="filters">
+          <input id="search" aria-label="Search novels" placeholder="Search title or author..." />
+          <select id="genre" aria-label="Preferred genre">
+            <option value="">Any preferred genre</option>
+          </select>
+          <select id="preferred-tag" aria-label="Preferred tag"><option value="">Any preferred tag</option></select>
+          <select id="country" aria-label="Country of origin"><option value="">All countries</option></select>
+          <select id="hard-genre" aria-label="Exclude genre"><option value="">Exclude a genre</option></select>
+          <select id="hard-tag" aria-label="Exclude tag"><option value="">Exclude a tag</option></select>
+          <select id="status" aria-label="Filter by status">
+            <option value="all">All statuses</option>
+          </select>
+          <select id="sort-mode" aria-label="Sort recommendations">
+            <option value="recommended">✨ Top Picks</option>
+            <option value="catalog">Default Order</option>
+          </select>
+          <button type="submit">Apply</button>
+        </form>
+      </div>
+
+      <!-- Discover View (Centered Swipe Deck + Desktop Side Panels) -->
+      <section class="view-section" id="discover-view">
+        <div class="discover-layout" id="discover-layout">
+          <aside class="side-panel side-panel-left" id="side-info-panel" aria-label="Novel details" aria-hidden="true">
+            <header class="side-panel-header">
+              <div class="side-panel-heading">
+                <span class="side-panel-eyebrow" id="side-info-match"></span>
+                <h2 id="side-info-title"></h2>
+                <p class="side-panel-author" id="side-info-author"></p>
+              </div>
+              <button type="button" class="side-panel-close-btn" id="side-info-close" aria-label="Close details">&times;</button>
+            </header>
+            <div class="side-panel-body" id="side-info-body">
+              <div class="detail-synopsis-section">
+                <h3>Synopsis</h3>
+                <p class="detail-synopsis-text" id="side-info-synopsis"></p>
+                <div id="side-info-destinations" class="detail-destinations"></div>
+              </div>
+              <div class="detail-badges side-info-badges" id="side-info-badges"></div>
+              <div class="detail-reason" id="side-info-reason" hidden></div>
+              <section class="detail-label-section" aria-labelledby="side-label-heading">
+                <h3 id="side-label-heading">Genres and tags</h3>
+                <div class="detail-badges" id="side-label-preview"></div>
+                <details class="detail-label-disclosure" id="side-label-disclosure" hidden>
+                  <summary>
+                    <span id="side-more-label"></span>
+                    <span class="detail-less-label">Show less</span>
+                  </summary>
+                  <div class="detail-badges" id="side-extra-labels"></div>
+                </details>
+              </section>
+            </div>
+          </aside>
+
+          <div class="deck-stage" id="candidate"></div>
+        </div>
+      </section>
+
+      <!-- User Profile & Analytics View -->
+      <section class="view-section" id="profile-view" hidden>
+        <div class="profile-container">
+          <div class="profile-card profile-header-card">
+            <div>
+              <h1 class="profile-name">Your reading preferences</h1>
+              <p class="muted">Your shortlist and preferences stay in this browser. Clearing its data removes them, and anyone using the same profile can see them.</p>
+            </div>
+            <button type="button" id="reset-product" class="logout-button">Clear browser data for Novel Curator</button>
+          </div>
+
+          <div class="analytics-grid">
+            <div class="stat-card">
+              <span class="stat-label">Reviewed</span>
+              <strong class="stat-value" id="evaluated-count">0</strong>
+            </div>
+            <div class="stat-card accent">
+              <span class="stat-label">Shortlisted</span>
+              <strong class="stat-value" id="aside-count">0</strong>
+            </div>
+            <div class="stat-card">
+              <span class="stat-label">Skipped</span>
+              <strong class="stat-value" id="skipped-count">0</strong>
+            </div>
+            <div class="stat-card">
+              <span class="stat-label">Shortlist rate</span>
+              <strong class="stat-value" id="shortlist-rate">0%</strong>
+            </div>
+          </div>
+
+          <div class="profile-card">
+            <div class="taste-header">
+              <div>
+                <h2>Taste Analytics</h2>
+                <p class="muted">Affinity breakdown learned from your swipes</p>
+              </div>
+              <button type="button" id="reset-tastes" class="taste-reset-btn" title="Reset preference weights">Reset</button>
+            </div>
+            <p class="muted" id="taste-empty">Swipe left or right on novels to build your taste profile.</p>
+            <div class="taste-analytics" id="taste-analytics"></div>
+          </div>
+
+          <div class="profile-card">
+            <div class="taste-header">
+              <div>
+                <h2>Saved novels</h2>
+                <p class="muted">Click any novel to read its synopsis</p>
+              </div>
+            </div>
+            <p class="muted" id="shortlist-empty">No novels shortlisted yet.</p>
+            <ul class="matches-grid" id="shortlist"></ul>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <dialog id="study-dialog" aria-labelledby="study-title" class="study-dialog">
+      <header>
+        <div class="study-dialog-heading">
+          <span class="study-eyebrow">Research Study</span>
+          <h2 id="study-title">Novel Curator study</h2>
+        </div>
+        <button type="button" id="study-close" class="study-close-btn" aria-label="Close study panel">&times;</button>
+      </header>
+      <div id="study-panel"></div>
+      <p id="study-status" role="status" aria-live="polite"></p>
+    </dialog>
+
+    <!-- Novel Synopsis & Detail Modal (opens when clicking a card) -->
+    <div class="detail-modal hidden" id="detail-modal" role="dialog" aria-modal="true" aria-labelledby="detail-modal-title">
+      <div class="detail-modal-backdrop" id="detail-modal-backdrop"></div>
+      <div class="detail-modal-sheet">
+        <button type="button" class="detail-modal-close-btn" id="detail-modal-close-btn" aria-label="Close synopsis">&times;</button>
+
+        <div class="detail-modal-hero" id="detail-modal-hero">
+          <img src="" alt="" id="detail-modal-img" class="detail-modal-img" />
+          <div class="detail-modal-hero-gradient"></div>
+          <div class="detail-modal-hero-meta">
+            <span class="detail-match-pill" id="detail-modal-match"></span>
+            <h2 id="detail-modal-title"></h2>
+            <p class="detail-modal-author" id="detail-modal-author"></p>
+          </div>
+        </div>
+
+        <div class="detail-modal-body" id="detail-modal-body">
+          <div class="detail-synopsis-section">
+            <h3>Synopsis</h3>
+            <p class="detail-synopsis-text" id="detail-modal-synopsis"></p>
+            <div id="detail-destinations" class="detail-destinations"></div>
+          </div>
+          <div class="detail-badges" id="detail-modal-badges"></div>
+          <div class="detail-reason" id="detail-modal-reason" hidden></div>
+          <section class="detail-label-section" aria-labelledby="detail-label-heading">
+            <h3 id="detail-label-heading">Genres and tags</h3>
+            <div class="detail-badges" id="detail-label-preview"></div>
+            <details class="detail-label-disclosure" id="detail-label-disclosure" hidden>
+              <summary>
+                <span id="detail-more-label"></span>
+                <span class="detail-less-label">Show less</span>
+              </summary>
+              <div class="detail-badges" id="detail-extra-labels"></div>
+            </details>
+          </section>
+        </div>
+
+        <div class="detail-modal-actions" id="detail-modal-actions">
+          <button type="button" class="detail-action" id="detail-skip-btn">Skip</button>
+          <button type="button" class="detail-action already-read" id="detail-read-btn">Already Read</button>
+          <button type="button" class="detail-action shortlist" id="detail-like-btn">Shortlist</button>
+        </div>
+      </div>
+    </div>
+
+    <dialog id="recommend-dialog" class="recommend-modal-card" aria-labelledby="recommend-title" aria-describedby="recommend-novel-name">
+      <form method="dialog" class="recommend-form">
+        <button type="submit" class="recommend-close-btn" value="cancel" aria-label="Close recommendation">&times;</button>
+        <div class="recommend-header">
+          <h2 id="recommend-title">Would you recommend this novel?</h2>
+          <p class="recommend-novel-name" id="recommend-novel-name"></p>
+        </div>
+        <div class="recommend-vote-actions">
+          <button type="submit" class="vote-btn vote-yes" value="recommend">Recommend</button>
+          <button type="submit" class="vote-btn vote-no" value="dislike">Don’t recommend</button>
+          <button type="submit" class="vote-btn vote-unrated" value="unrated" autofocus>Mark as read without rating</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
