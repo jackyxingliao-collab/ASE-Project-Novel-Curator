@@ -29,7 +29,10 @@
         </nav>
 
         <div class="header-actions">
-          <button type="button" id="study-open" class="study-button">Study feedback</button>
+          <div class="study-entry" id="study-entry">
+            <span class="study-entry-label">Done exploring?</span>
+            <button type="button" id="study-open" class="study-button" aria-haspopup="dialog">Submit feedback</button>
+          </div>
           <button type="button" class="icon-btn" id="search-toggle-btn" aria-label="Toggle search and filters" aria-expanded="false" title="Search & Filter">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="11" cy="11" r="8"></circle>
@@ -45,28 +48,99 @@
 
       <div class="filters-drawer" id="filters-drawer" hidden>
         <form class="filters" id="filters">
-          <input id="search" aria-label="Search novels" placeholder="Search title or author..." />
-          <select id="genre" aria-label="Preferred genre">
-            <option value="">Any preferred genre</option>
-          </select>
-          <select id="preferred-tag" aria-label="Preferred tag"><option value="">Any preferred tag</option></select>
-          <select id="country" aria-label="Country of origin"><option value="">All countries</option></select>
-          <select id="hard-genre" aria-label="Exclude genre"><option value="">Exclude a genre</option></select>
-          <select id="hard-tag" aria-label="Exclude tag"><option value="">Exclude a tag</option></select>
-          <select id="status" aria-label="Filter by status">
-            <option value="all">All statuses</option>
-          </select>
-          <select id="sort-mode" aria-label="Sort recommendations">
-            <option value="recommended">✨ Top Picks</option>
-            <option value="catalog">Default Order</option>
-          </select>
-          <button type="submit">Apply</button>
+          <div class="filter-section">
+            <input id="search" aria-label="Search novels" placeholder="Search title or author..." />
+            <div class="filter-row filter-row--3">
+              <label class="filter-field">
+                <span>Language</span>
+                <select id="language" aria-describedby="language-note"><option value="">All languages</option></select>
+              </label>
+              <label class="filter-field">
+                <span>Status</span>
+                <select id="status"><option value="all">All statuses</option></select>
+              </label>
+              <label class="filter-field">
+                <span>Sort by</span>
+                <select id="sort-mode">
+                  <option value="recommended">✨ Top Picks</option>
+                  <option value="catalog">Default Order</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="filter-section">
+            <p class="filter-section-title">Boost what you like</p>
+            <div class="filter-row filter-row--2">
+              <label class="filter-field">
+                <span>Preferred genre</span>
+                <select id="genre"><option value="">Any genre</option></select>
+              </label>
+              <label class="filter-field">
+                <span>Preferred tag</span>
+                <select id="preferred-tag"><option value="">Any tag</option></select>
+              </label>
+            </div>
+          </div>
+
+          <details class="filter-exclusions" id="filter-exclusions">
+            <summary>
+              <span class="filter-exclusions-title">Exclude genres &amp; tags</span>
+              <span class="filter-count-badge" id="exclusions-badge" hidden></span>
+            </summary>
+            <div class="filter-exclusions-body">
+              <div class="filter-subsection">
+                <div class="filter-subsection-head">
+                  <strong>Hide completely</strong>
+                  <span class="filter-hint">Never show matching novels</span>
+                </div>
+                <div class="filter-row filter-row--2">
+                  <label class="filter-field">
+                    <span>Genre</span>
+                    <select id="hard-genre"><option value="">None</option></select>
+                  </label>
+                  <label class="filter-field">
+                    <span>Tag</span>
+                    <select id="hard-tag"><option value="">None</option></select>
+                  </label>
+                </div>
+              </div>
+
+              <div class="filter-subsection">
+                <div class="filter-subsection-head">
+                  <div>
+                    <strong>Show less often</strong>
+                    <span class="filter-hint">Ranked lower in Top Picks, still visible</span>
+                  </div>
+                  <button type="button" id="clear-soft-filters" class="filter-link-btn">Clear</button>
+                </div>
+                <div class="filter-row filter-row--2">
+                  <label class="filter-field">
+                    <span>Genre</span>
+                    <select id="soft-genre"><option value="">None</option></select>
+                  </label>
+                  <label class="filter-field">
+                    <span>Tag</span>
+                    <select id="soft-tag"><option value="">None</option></select>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <div class="filter-footer">
+            <button type="button" id="cancel-filters" class="filter-cancel-btn" hidden>Cancel</button>
+            <button type="submit" class="filter-apply-btn">Apply</button>
+          </div>
         </form>
+        <p id="language-note" class="status-message" hidden>Language filtering is unavailable because this catalogue has no language data.</p>
       </div>
 
-      <!-- Discover View (Centered Swipe Deck + Desktop Side Panels) -->
+      <!-- Discover View -->
       <section class="view-section" id="discover-view">
         <div class="discover-layout" id="discover-layout">
+          <div class="deck-stage" id="candidate"></div>
+
           <aside class="side-panel side-panel-left" id="side-info-panel" aria-label="Novel details" aria-hidden="true">
             <header class="side-panel-header">
               <div class="side-panel-heading">
@@ -97,8 +171,6 @@
               </section>
             </div>
           </aside>
-
-          <div class="deck-stage" id="candidate"></div>
         </div>
       </section>
 
@@ -217,15 +289,15 @@
 
     <dialog id="recommend-dialog" class="recommend-modal-card" aria-labelledby="recommend-title" aria-describedby="recommend-novel-name">
       <form method="dialog" class="recommend-form">
-        <button type="submit" class="recommend-close-btn" value="cancel" aria-label="Close recommendation">&times;</button>
+        <button type="submit" class="recommend-close-btn" value="cancel" aria-label="Close rating">&times;</button>
         <div class="recommend-header">
-          <h2 id="recommend-title">Would you recommend this novel?</h2>
+          <h2 id="recommend-title">How did you feel about this novel?</h2>
           <p class="recommend-novel-name" id="recommend-novel-name"></p>
         </div>
         <div class="recommend-vote-actions">
-          <button type="submit" class="vote-btn vote-yes" value="recommend">Recommend</button>
-          <button type="submit" class="vote-btn vote-no" value="dislike">Don’t recommend</button>
-          <button type="submit" class="vote-btn vote-unrated" value="unrated" autofocus>Mark as read without rating</button>
+          <button type="submit" class="vote-btn vote-yes" value="like">Like</button>
+          <button type="submit" class="vote-btn vote-no" value="dislike">Dislike</button>
+          <button type="submit" class="vote-btn vote-unrated" value="unrated" autofocus>No rating</button>
         </div>
       </form>
     </dialog>

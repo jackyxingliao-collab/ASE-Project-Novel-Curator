@@ -1,4 +1,19 @@
-import { eligible } from './study/client.mjs';
+import { eligible, supportedLanguage } from './study/client.mjs';
+import {
+  applyPreferenceUpdate,
+  canRestoreUndo,
+  classifyEmptyState,
+  cloneFilters,
+  clonePreferences,
+  createUndoSnapshot,
+  emptyFilters,
+  explainNovel,
+  formatNovelStatus as formatStatusLabel,
+  normalizeFilters,
+  normalizeStoredRatings,
+  resolveReadRating,
+  scoreNovel
+} from './discovery.mjs';
 import { installStudy } from './study-ui.mjs';
 
 const candidateElement = document.querySelector('#candidate');
@@ -10,6 +25,7 @@ const asideCountElement = document.querySelector('#aside-count');
 const skippedCountElement = document.querySelector('#skipped-count');
 const shortlistRateElement = document.querySelector('#shortlist-rate');
 const genreElement = document.querySelector('#genre');
+const languageElement = document.querySelector('#language');
 const statusElement = document.querySelector('#status');
 const searchElement = document.querySelector('#search');
 const sortModeElement = document.querySelector('#sort-mode');
@@ -53,6 +69,7 @@ let detailNovelId = null;
 let detailTrigger = null;
 let pendingReadId = null;
 let sidePanelsOpen = false;
+let sidePanelsDismissed = false;
 let sideNovelId = null;
 
 function novelLabels(novel) {
@@ -64,7 +81,7 @@ function novelLabels(novel) {
 }
 
 function formatNovelStatus(status) {
-  return status.toLowerCase() === 'completed' ? 'Complete' : status.charAt(0).toUpperCase() + status.slice(1);
+  return formatStatusLabel(status);
 }
 
 function statusVariantClass(status) {
@@ -115,23 +132,15 @@ function renderNovelDestinations(container, novel) {
 
 function populateSideInfo(novel, expandLabels = false) {
   if (!sideInfoPanel || !novel) return;
-  const { reasons } = calculateNovelScore(novel);
-  document.querySelector('#side-info-match').textContent = reasons.length ? 'Top Pick' : 'Explore';
+  const explanation = explainNovel(calculateNovelScore(novel), sortMode, { compact: true });
+  document.querySelector('#side-info-match').textContent = explanation.label;
   document.querySelector('#side-info-title').textContent = novel.title;
   document.querySelector('#side-info-author').textContent = novel.author;
   document.querySelector('#side-info-synopsis').textContent = novel.synopsis;
 
   const reasonEl = document.querySelector('#side-info-reason');
-  if (reasons.length > 0) {
-    const reason = reasons[0];
-    reasonEl.textContent = reason.explicit
-      ? 'Matches your selected ' + reason.name + ' ' + reason.type + '.'
-      : 'Your past choices favour ' + reason.name + '.';
-    reasonEl.hidden = false;
-  } else {
-    reasonEl.hidden = true;
-    reasonEl.textContent = '';
-  }
+  reasonEl.textContent = explanation.text;
+  reasonEl.hidden = !explanation.text;
 
   const statusClass = statusVariantClass(novel.status);
   const facts = [formatNovelStatus(novel.status)];
@@ -163,10 +172,11 @@ function openSidePanels(novel, options = {}) {
   if (!discoverLayout || !sideInfoPanel || !novel) return;
   const { expandLabels = false, toggle = false } = options;
   if (toggle && sidePanelsOpen && sideNovelId === novel.id) {
-    closeSidePanels();
+    closeSidePanels({ manual: true });
     return;
   }
   sidePanelsOpen = true;
+  sidePanelsDismissed = false;
   sideNovelId = novel.id;
   populateSideInfo(novel, expandLabels);
   discoverLayout.classList.add('panels-open');
@@ -179,8 +189,9 @@ function openSidePanels(novel, options = {}) {
   }
 }
 
-function closeSidePanels() {
+function closeSidePanels(options = {}) {
   if (!discoverLayout || !sideInfoPanel) return;
+  if (options.manual) sidePanelsDismissed = true;
   sidePanelsOpen = false;
   sideNovelId = null;
   discoverLayout.classList.remove('panels-open');
@@ -197,15 +208,12 @@ function openNovelDetail(novel, options = {}) {
   }
 }
 
-sideInfoClose?.addEventListener('click', closeSidePanels);
-desktopSidePanelsQuery.addEventListener('change', (e) => {
-  if (!e.matches && sidePanelsOpen) closeSidePanels();
-});
+sideInfoClose?.addEventListener('click', () => closeSidePanels({ manual: true }));
 
 function openNovelDetailModal(novel, options = {}) {
   if (!detailModal || !novel) return;
   const { showActions = true, expandLabels = false } = options;
-  const { reasons } = calculateNovelScore(novel);
+  const explanation = explainNovel(calculateNovelScore(novel), sortMode);
   detailNovelId = novel.id;
   detailTrigger = document.activeElement;
 
@@ -217,21 +225,13 @@ function openNovelDetailModal(novel, options = {}) {
     detailModalImg.alt = '';
   }
 
-  detailModalMatch.textContent = reasons.length ? 'Top Pick' : 'Explore the catalogue';
+  detailModalMatch.textContent = explanation.label;
   detailModalTitle.textContent = novel.title;
   detailModalAuthor.textContent = novel.author;
   detailModalSynopsis.textContent = novel.synopsis;
 
-  if (reasons.length > 0) {
-    const reason = reasons[0];
-    detailModalReason.textContent = reason.explicit
-      ? 'Matches your selected ' + reason.name + ' ' + reason.type + '.'
-      : 'Your past choices favour ' + reason.name + '.';
-    detailModalReason.hidden = false;
-  } else {
-    detailModalReason.hidden = true;
-    detailModalReason.innerHTML = '';
-  }
+  detailModalReason.textContent = explanation.text;
+  detailModalReason.hidden = !explanation.text;
 
   const statusClass = statusVariantClass(novel.status);
   const facts = [formatNovelStatus(novel.status)];
@@ -305,26 +305,41 @@ recommendDialog.addEventListener('submit', (event) => {
   const isCurrent = queue[index]?.id === pendingReadId;
   pendingReadId = null;
   recommendDialog.close();
-  if (isAnimatingDecision || !isCurrent || !['recommend', 'dislike', 'unrated'].includes(choice)) return;
+  const resolved = resolveReadRating(choice);
+  if (isAnimatingDecision || !isCurrent || !resolved) return;
   if (!detailModal.classList.contains('hidden')) closeNovelDetailModal();
   submitDecision('READ', choice);
 });
 
 window.addEventListener('keydown', (e) => {
-  if (recommendDialog.open) return;
+  if (recommendDialog.open || document.querySelector('#study-dialog').open) return;
   if (e.key === 'Escape' && detailModal && !detailModal.classList.contains('hidden')) {
     closeNovelDetailModal();
     return;
   }
-  if (e.key === 'Escape' && sidePanelsOpen) {
-    closeSidePanels();
+  if (e.key === 'Escape' && sidePanelsOpen && profileView.hidden) {
+    closeSidePanels({ manual: true });
     return;
   }
 
   const isTyping = ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName);
-  const studyOpen = document.querySelector('#study-dialog').open;
   const modalOpen = detailModal && !detailModal.classList.contains('hidden');
-  if (isTyping || studyOpen || modalOpen || !profileView.hidden || isAnimatingDecision || index >= queue.length) return;
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !isTyping && !modalOpen && profileView.hidden) {
+    if (canRestoreUndo(latestUndo, activeFilters, sortMode) && !isAnimatingDecision) {
+      e.preventDefault();
+      performUndo();
+    }
+    return;
+  }
+  if (isTyping || modalOpen || !profileView.hidden || isAnimatingDecision || index >= queue.length) return;
+
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !isTyping && !studyOpen && !modalOpen && profileView.hidden) {
+    if (canRestoreUndo(latestUndo, activeFilters, sortMode) && !isAnimatingDecision) {
+      e.preventDefault();
+      performUndo();
+    }
+    return;
+  }
 
   if (e.key === 'ArrowLeft') {
     e.preventDefault();
@@ -342,6 +357,7 @@ let queue = [];
 let shortlist = [];
 let skippedIds = [];
 let readIds = [];
+let ratings = {};
 let userPreferences = {
   genres: {},
   tags: {},
@@ -351,12 +367,15 @@ let userPreferences = {
 let sortMode = 'recommended';
 let index = 0;
 let evaluatedCount = 0;
-const emptyFilters = () => ({
-  preferredGenre: '', preferredTag: '', countries: [], hardGenres: [], hardTags: [], status: 'all', search: ''
-});
 let activeFilters = emptyFilters();
 let catalogueVersion = null;
 let replaying = false;
+let stagedFilterState = null;
+let latestUndo = null;
+
+function invalidateUndo() {
+  latestUndo = null;
+}
 const productKey = 'nc.product.v1';
 const study = installStudy({
   getShortlist: () => shortlist.map((novel) => novel.id),
@@ -401,82 +420,11 @@ function calculateNovelScore(novel) {
   if (!userPreferences) {
     userPreferences = { genres: {}, tags: {}, authors: {}, status: {} };
   }
-
-  let score = 0;
-  const reasons = [];
-  for (const [values, choice, type] of [
-    [novel.genres, activeFilters.preferredGenre, 'genre'],
-    [novel.tags, activeFilters.preferredTag, 'tag']
-  ]) {
-    if (choice && values.includes(choice)) {
-      score += 2;
-      reasons.push({ name: choice, weight: 2, type, explicit: true });
-    }
-  }
-
-  // Genre score (weight multiplier: 2.0)
-  for (const genre of novel.genres) {
-    const key = genre.toLowerCase();
-    const weight = Object.hasOwn(userPreferences.genres, key) ? userPreferences.genres[key] : 0;
-    if (weight !== 0) {
-      score += weight * 2.0;
-      if (weight > 0) {
-        reasons.push({ name: genre, weight: weight * 2.0, type: 'genre' });
-      }
-    }
-  }
-
-  // Tag score (weight multiplier: 1.0)
-  for (const tag of novel.tags) {
-    const key = tag.toLowerCase();
-    const weight = Object.hasOwn(userPreferences.tags, key) ? userPreferences.tags[key] : 0;
-    if (weight !== 0) {
-      score += weight * 1.0;
-      if (weight > 0) {
-        reasons.push({ name: tag, weight: weight * 1.0, type: 'tag' });
-      }
-    }
-  }
-
-  // Author score (weight multiplier: 1.5)
-  const authorKey = novel.author.toLowerCase();
-  const authorWeight = Object.hasOwn(userPreferences.authors, authorKey) ? userPreferences.authors[authorKey] : 0;
-  if (authorWeight !== 0) {
-    score += authorWeight * 1.5;
-    if (authorWeight > 0) {
-      reasons.push({ name: novel.author, weight: authorWeight * 1.5, type: 'author' });
-    }
-  }
-
-  // Status score (weight multiplier: 0.5)
-  const statusKey = novel.status.toLowerCase();
-  const statusWeight = Object.hasOwn(userPreferences.status, statusKey) ? userPreferences.status[statusKey] : 0;
-  if (statusWeight !== 0) {
-    score += statusWeight * 0.5;
-  }
-
-  reasons.sort((a, b) => b.weight - a.weight);
-
-  return { score, reasons };
+  return scoreNovel(novel, userPreferences, activeFilters, sortMode);
 }
 
 function updateUserPreferences(novel, action, multiplier = 1) {
-  const save = action === 'SHORTLIST';
-  for (const [group, values, delta] of [
-    ['genres', novel.genres, save ? 3 : -0.8],
-    ['authors', [novel.author], save ? 2.5 : -0.6],
-    ['tags', novel.tags, save ? 1.2 : -0.3],
-    ['status', [novel.status], save ? 1 : -0.3]
-  ]) {
-    const weights = userPreferences[group];
-    const keys = new Set(values.filter(Boolean).map((value) => value.toLowerCase()));
-    for (const key of keys) {
-      const prior = Object.hasOwn(weights, key) ? weights[key] : 0;
-      Object.defineProperty(weights, key, {
-        value: Math.round((prior + delta * multiplier) * 10) / 10, enumerable: true, configurable: true
-      });
-    }
-  }
+  userPreferences = applyPreferenceUpdate(userPreferences, novel, action, multiplier);
 }
 
 function sortCandidateQueue(list) {
@@ -513,15 +461,18 @@ function syncFilterInputs(filters) {
   if (!filters) return;
   genreElement.value = filters.preferredGenre;
   document.querySelector('#preferred-tag').value = filters.preferredTag;
-  document.querySelector('#country').value = filters.countries[0] || '';
+  languageElement.value = filters.language;
   document.querySelector('#hard-genre').value = filters.hardGenres[0] || '';
   document.querySelector('#hard-tag').value = filters.hardTags[0] || '';
+  document.querySelector('#soft-genre').value = filters.softGenres[0] || '';
+  document.querySelector('#soft-tag').value = filters.softTags[0] || '';
   statusElement.value = filters.status ?? 'all';
   searchElement.value = filters.search ?? '';
   if (sortModeElement) sortModeElement.value = sortMode;
 }
 
 function initializeSession(filters, replay = false) {
+  invalidateUndo();
   replaying = replay;
   activeFilters = filters;
   const shortlistedIds = new Set(shortlist.map((novel) => novel.id));
@@ -544,6 +495,21 @@ function submitDecision(action, rating = 'unrated') {
   if (index >= queue.length) return;
 
   const currentNovel = queue[index];
+  const snapshot = createUndoSnapshot({
+    novelId: currentNovel.id,
+    action,
+    queueIds: queue.map((novel) => novel.id),
+    index,
+    replaying,
+    evaluatedCount,
+    shortlistIds: shortlist.map((novel) => novel.id),
+    readIds,
+    skippedIds,
+    ratings,
+    userPreferences,
+    filters: activeFilters,
+    sortMode
+  });
   let added = false;
   if (action === 'SHORTLIST' && !shortlist.some((item) => item.id === currentNovel.id)) {
     shortlist.push(currentNovel);
@@ -553,11 +519,20 @@ function submitDecision(action, rating = 'unrated') {
     skippedIds.push(currentNovel.id);
     updateUserPreferences(currentNovel, action);
   } else if (action === 'READ' && !readIds.includes(currentNovel.id)) {
+    const resolved = resolveReadRating(rating);
+    if (!resolved) return;
     readIds.push(currentNovel.id);
-    if (rating === 'recommend') updateUserPreferences(currentNovel, 'SHORTLIST', 2);
-    if (rating === 'dislike') updateUserPreferences(currentNovel, 'SKIP', 2);
+    if (resolved.storedRating) {
+      Object.defineProperty(ratings, currentNovel.id, {
+        value: resolved.storedRating, enumerable: true, configurable: true, writable: true
+      });
+    }
+    if (resolved.preferenceAction) {
+      updateUserPreferences(currentNovel, resolved.preferenceAction, resolved.multiplier);
+    }
   }
 
+  latestUndo = snapshot;
   evaluatedCount += 1;
   index += 1;
   if (sortMode === 'recommended' && index < queue.length) {
@@ -566,6 +541,34 @@ function submitDecision(action, rating = 'unrated') {
 
   const saved = saveProduct();
   if (added && saved) study.recordShortlist(currentNovel.id);
+  render();
+}
+
+function performUndo() {
+  if (isAnimatingDecision) return;
+  if (!canRestoreUndo(latestUndo, activeFilters, sortMode)) {
+    invalidateUndo();
+    render();
+    return;
+  }
+  const snapshot = latestUndo;
+  latestUndo = null;
+
+  const byId = new Map(catalogue.map((novel) => [novel.id, novel]));
+  shortlist = snapshot.shortlistIds.map((id) => byId.get(id)).filter(Boolean);
+  readIds = [...snapshot.readIds];
+  skippedIds = [...snapshot.skippedIds];
+  ratings = { ...snapshot.ratings };
+  userPreferences = clonePreferences(snapshot.userPreferences);
+  evaluatedCount = snapshot.evaluatedCount;
+  replaying = snapshot.replaying;
+  queue = snapshot.queueIds.map((id) => byId.get(id)).filter(Boolean);
+  index = Math.min(snapshot.index, queue.length);
+
+  saveProduct();
+  if (snapshot.action === 'SHORTLIST') {
+    study.undoShortlist(snapshot.novelId);
+  }
   render();
 }
 
@@ -604,6 +607,7 @@ function buildSwipeCardHtml(novel, isTop) {
       ${isTop ? `
         <div class="swipe-stamp like">SAVED</div>
         <div class="swipe-stamp nope">TORN</div>
+        <div class="page-back-sheen" aria-hidden="true"></div>
       ` : ''}
       <div class="page-header">
         ${status}
@@ -621,7 +625,7 @@ function buildSwipeCardHtml(novel, isTop) {
     </article>`;
 }
 
-function triggerSwipeAnimation(cardElement, action) {
+function triggerSwipeAnimation(cardElement, action, flipState = null) {
   if (isAnimatingDecision) return;
   if (!cardElement) {
     submitDecision(action);
@@ -634,10 +638,23 @@ function triggerSwipeAnimation(cardElement, action) {
   const likeStamp = cardElement.querySelector('.swipe-stamp.like');
   const nopeStamp = cardElement.querySelector('.swipe-stamp.nope');
 
-  cardElement.style.transform = '';
   cardElement.classList.remove('is-animating');
 
   if (isLike) {
+    const startAngle = flipState ? Math.max(0, Math.min(132, flipState.angle)) : 0;
+    const startTilt = flipState ? flipState.tilt : 0;
+    const startShade = flipState ? flipState.shade : 1;
+    const duration = Math.max(220, Math.round(480 * (1 - startAngle / 185)));
+
+    cardElement.style.setProperty('--flip-start-angle', `${startAngle.toFixed(1)}deg`);
+    cardElement.style.setProperty('--flip-start-tilt', `-${startTilt.toFixed(2)}deg`);
+    cardElement.style.setProperty('--flip-start-shade', startShade.toFixed(2));
+    cardElement.style.setProperty('--flip-duration', `${duration}ms`);
+    cardElement.style.transformOrigin = 'right center';
+    cardElement.style.transform = '';
+    cardElement.style.filter = '';
+    cardElement.classList.toggle('is-past-mid', startAngle >= 88);
+
     if (likeStamp) likeStamp.style.opacity = '1';
     if (nopeStamp) nopeStamp.style.opacity = '0';
     void cardElement.offsetWidth;
@@ -645,9 +662,13 @@ function triggerSwipeAnimation(cardElement, action) {
     setTimeout(() => {
       isAnimatingDecision = false;
       if (queue[index] === animatedNovel) submitDecision(action);
-    }, 430);
+    }, duration + 10);
     return;
   }
+
+  cardElement.style.transform = '';
+  cardElement.style.filter = '';
+  cardElement.classList.remove('is-past-mid');
 
   // SKIP: tear the page along the jagged binding line into a stub + falling sheet
   if (nopeStamp) nopeStamp.style.opacity = '1';
@@ -691,6 +712,7 @@ function attachSwipeHandlers(cardElement, novel) {
   let startY = 0;
   let currentX = 0;
   let movedDistance = 0;
+  let currentFlip = null;
 
   cardElement.addEventListener('pointerdown', (e) => {
     if (isAnimatingDecision || e.button > 0 || e.target.closest('button')) return;
@@ -699,6 +721,7 @@ function attachSwipeHandlers(cardElement, novel) {
     startY = e.clientY;
     currentX = 0;
     movedDistance = 0;
+    currentFlip = null;
     cardElement.classList.remove('is-animating');
     cardElement.setPointerCapture(e.pointerId);
   });
@@ -713,16 +736,25 @@ function attachSwipeHandlers(cardElement, novel) {
     if (movedDistance < 6) return;
 
     if (dx > 0) {
-      // Gently preview flipping the page toward the right
-      const angle = Math.min(28, dx * 0.16);
+      // Smooth continuous 3D page turn proportional to drag distance
+      const cardWidth = cardElement.offsetWidth || 380;
+      const angle = Math.min(132, (dx / Math.max(165, cardWidth * 0.58)) * 90);
+      const tilt = Math.min(4, angle * 0.032);
+      const shade = Math.max(0.74, 1 - (angle / 132) * 0.26);
+      currentFlip = { angle, tilt, shade };
       cardElement.style.transformOrigin = 'right center';
-      cardElement.style.transform = `rotateY(${angle}deg)`;
+      cardElement.style.transform = `rotateY(${angle}deg) skewY(-${tilt}deg)`;
+      cardElement.style.filter = `brightness(${shade})`;
+      cardElement.classList.toggle('is-past-mid', angle >= 88);
     } else {
       // Gently pull loose toward the left as if tearing to skip
+      currentFlip = null;
       const rotate = Math.max(-10, dx * 0.045);
       const drop = Math.min(28, Math.abs(dx) * 0.14);
       cardElement.style.transformOrigin = 'right top';
       cardElement.style.transform = `translate(${dx * 0.35}px, ${drop + dy * 0.12}px) rotate(${rotate}deg)`;
+      cardElement.style.filter = '';
+      cardElement.classList.remove('is-past-mid');
     }
 
     const progress = Math.min(1, Math.abs(dx) / 100);
@@ -744,6 +776,9 @@ function attachSwipeHandlers(cardElement, novel) {
 
     if (movedDistance < 8) {
       cardElement.style.transform = '';
+      cardElement.style.filter = '';
+      cardElement.classList.remove('is-past-mid');
+      currentFlip = null;
       if (likeStamp) likeStamp.style.opacity = '0';
       if (nopeStamp) nopeStamp.style.opacity = '0';
       openNovelDetail(novel, { toggle: true });
@@ -751,12 +786,18 @@ function attachSwipeHandlers(cardElement, novel) {
     }
 
     if (Math.abs(currentX) >= 95) {
-      triggerSwipeAnimation(cardElement, currentX > 0 ? 'SHORTLIST' : 'SKIP');
+      const action = currentX > 0 ? 'SHORTLIST' : 'SKIP';
+      const flipSnapshot = action === 'SHORTLIST' ? currentFlip : null;
+      currentFlip = null;
+      triggerSwipeAnimation(cardElement, action, flipSnapshot);
       return;
     }
 
+    currentFlip = null;
     cardElement.classList.add('is-animating');
     cardElement.style.transform = '';
+    cardElement.style.filter = '';
+    cardElement.classList.remove('is-past-mid');
     if (likeStamp) likeStamp.style.opacity = '0';
     if (nopeStamp) nopeStamp.style.opacity = '0';
   };
@@ -775,23 +816,43 @@ function attachSwipeHandlers(cardElement, novel) {
 function renderCandidate() {
   if (index >= queue.length) {
     if (sidePanelsOpen) closeSidePanels();
-    const mayReplay = !replaying && catalogue.some((novel) =>
-      matchesFilters(novel, activeFilters) && skippedIds.includes(novel.id) &&
-      !readIds.includes(novel.id) && !shortlist.some((saved) => saved.id === novel.id)
-    );
+    const emptyState = classifyEmptyState({
+      catalogue,
+      shortlistIds: shortlist.map((novel) => novel.id),
+      readIds,
+      skippedIds,
+      filters: activeFilters,
+      matchesFilters,
+      replaying
+    });
 
     candidateElement.innerHTML = `
       <div class="empty-state">
-        <h2>No more eligible novels</h2>
-        ${mayReplay ? '<button type="button" id="restart">Revisit skipped novels</button>' : ''}
+        <h2>${escapeHtml(emptyState.title)}</h2>
+        <p class="empty-state-message">${escapeHtml(emptyState.message)}</p>
+        <div class="empty-state-actions">
+          ${canRestoreUndo(latestUndo, activeFilters, sortMode) ? '<button type="button" id="undo-action" class="secondary-action">Undo last decision</button>' : ''}
+          ${emptyState.mayReplay ? '<button type="button" id="restart">Revisit skipped novels</button>' : ''}
+          ${replaying ? '<button type="button" id="exit-replay" class="secondary-action">Return from replay</button>' : ''}
+          <button type="button" id="edit-preferences" class="secondary-action">Edit preferences</button>
+        </div>
       </div>`;
+    document.querySelector('#undo-action')?.addEventListener('click', performUndo);
     document.querySelector('#restart')?.addEventListener('click', () => initializeSession(activeFilters, true));
+    document.querySelector('#exit-replay')?.addEventListener('click', () => initializeSession(activeFilters, false));
+    document.querySelector('#edit-preferences')?.addEventListener('click', openStagedFilterEditor);
     return;
   }
 
   const novel = queue[index];
   const nextNovel = queue[index + 1] || null;
   candidateElement.innerHTML = `
+    ${replaying ? `
+      <div class="replay-banner" role="status">
+        <span>Revisiting skipped novels</span>
+        <button type="button" id="exit-replay" class="replay-exit-btn">Return from replay</button>
+      </div>
+    ` : ''}
     <div class="swipe-deck">
       <div class="swipe-deck-pages">
         ${nextNovel ? buildSwipeCardHtml(nextNovel, false, index + 2) : ''}
@@ -809,7 +870,11 @@ function renderCandidate() {
         <span aria-hidden="true">♥</span>
       </button>
     </div>
-    <p class="deck-shortcuts-hint">Drag left to tear page · right to turn &amp; save · click for synopsis</p>
+    <div class="deck-undo-row">
+      <button class="undo-btn" type="button" id="undo-action" aria-label="Undo last decision" title="Undo (Ctrl+Z)" ${canRestoreUndo(latestUndo, activeFilters, sortMode) ? '' : 'disabled'}>
+        <span aria-hidden="true">↶</span> Undo last action
+      </button>
+    </div>
   `;
 
   const topCard = candidateElement.querySelector('.swipe-card.is-top');
@@ -821,10 +886,12 @@ function renderCandidate() {
     if (!isAnimatingDecision) openNovelDetail(novel, { expandLabels: true });
   });
 
-  if (sidePanelsOpen && desktopSidePanelsQuery.matches) {
+  if (!sidePanelsDismissed) {
     openSidePanels(novel);
   }
 
+  document.querySelector('#exit-replay')?.addEventListener('click', () => initializeSession(activeFilters, false));
+  document.querySelector('#undo-action')?.addEventListener('click', performUndo);
   document.querySelector('#skip').addEventListener('click', () => triggerSwipeAnimation(topCard, 'SKIP'));
   document.querySelector('#already-read-btn').addEventListener('click', () => openRecommendationPrompt(novel));
   document.querySelector('#shortlist-action').addEventListener('click', () => triggerSwipeAnimation(topCard, 'SHORTLIST'));
@@ -943,14 +1010,36 @@ function renderTasteProfile() {
   }
 }
 
+function updateExclusionsSummary(filters = readFilterInputs(), { expandIfActive = false } = {}) {
+  const badge = document.querySelector('#exclusions-badge');
+  const details = document.querySelector('#filter-exclusions');
+  const clearSoft = document.querySelector('#clear-soft-filters');
+  const hardCount = (filters.hardGenres?.length || 0) + (filters.hardTags?.length || 0);
+  const softCount = (filters.softGenres?.length || 0) + (filters.softTags?.length || 0);
+  const total = hardCount + softCount;
+
+  if (badge) {
+    badge.textContent = `${total} active`;
+    badge.hidden = total === 0;
+  }
+  if (clearSoft) {
+    clearSoft.disabled = softCount === 0;
+  }
+  if (expandIfActive && details && total > 0) {
+    details.open = true;
+  }
+}
+
 function updateFilterActiveDot() {
   if (!filterActiveDot) return;
   const hasFilter =
-    (activeFilters.preferredGenre || activeFilters.preferredTag || activeFilters.countries.length ||
-      activeFilters.hardGenres.length || activeFilters.hardTags.length) ||
+    (activeFilters.preferredGenre || activeFilters.preferredTag || activeFilters.language ||
+      activeFilters.hardGenres.length || activeFilters.hardTags.length ||
+      activeFilters.softGenres.length || activeFilters.softTags.length) ||
     (activeFilters.status && activeFilters.status !== 'all') ||
     (activeFilters.search && activeFilters.search.trim().length > 0);
   filterActiveDot.hidden = !hasFilter;
+  updateExclusionsSummary(activeFilters);
 }
 
 function render() {
@@ -968,7 +1057,7 @@ function saveProduct() {
   try {
     localStorage.setItem(productKey, JSON.stringify({
       shortlist: shortlist.map((novel) => novel.id),
-      skippedIds, readIds, preferences: userPreferences, evaluatedCount, sortMode, filters: activeFilters
+      skippedIds, readIds, ratings, preferences: userPreferences, evaluatedCount, sortMode, filters: activeFilters
     }));
     document.querySelector('#product-warning').hidden = true;
     return true;
@@ -992,56 +1081,127 @@ function switchTab(tabName) {
   if (profileView) profileView.hidden = !isProfile;
 
   if (isProfile && filtersDrawer && !filtersDrawer.hidden) {
-    filtersDrawer.hidden = true;
-    if (searchToggleBtn) {
-      searchToggleBtn.classList.remove('active');
-      searchToggleBtn.setAttribute('aria-expanded', 'false');
-    }
+    if (stagedFilterState) cancelStagedFilterEditor();
+    else closeFilterDrawer();
   }
 }
 
 if (tabDiscover) tabDiscover.addEventListener('click', () => switchTab('discover'));
 if (tabProfile) tabProfile.addEventListener('click', () => switchTab('profile'));
 
+function closeFilterDrawer() {
+  if (!filtersDrawer) return;
+  filtersDrawer.hidden = true;
+  if (searchToggleBtn) {
+    searchToggleBtn.classList.remove('active');
+    searchToggleBtn.setAttribute('aria-expanded', 'false');
+  }
+}
+
+function clearStagedFilterEditor() {
+  stagedFilterState = null;
+  const cancelBtn = document.querySelector('#cancel-filters');
+  if (cancelBtn) cancelBtn.hidden = true;
+}
+
+function openStagedFilterEditor() {
+  if (!filtersDrawer) return;
+  stagedFilterState = {
+    filters: cloneFilters(activeFilters),
+    sortMode
+  };
+  syncFilterInputs(activeFilters);
+  updateExclusionsSummary(activeFilters, { expandIfActive: true });
+  switchTab('discover');
+  filtersDrawer.hidden = false;
+  if (searchToggleBtn) {
+    searchToggleBtn.classList.add('active');
+    searchToggleBtn.setAttribute('aria-expanded', 'true');
+  }
+  const cancelBtn = document.querySelector('#cancel-filters');
+  if (cancelBtn) cancelBtn.hidden = false;
+  genreElement.focus();
+}
+
+function cancelStagedFilterEditor() {
+  if (!stagedFilterState) return;
+  const prior = stagedFilterState;
+  clearStagedFilterEditor();
+  sortMode = prior.sortMode;
+  syncFilterInputs(prior.filters);
+  closeFilterDrawer();
+}
+
 if (searchToggleBtn && filtersDrawer) {
   searchToggleBtn.addEventListener('click', () => {
     const willOpen = filtersDrawer.hidden;
+    if (!willOpen && stagedFilterState) {
+      cancelStagedFilterEditor();
+      return;
+    }
     filtersDrawer.hidden = !willOpen;
     searchToggleBtn.classList.toggle('active', willOpen);
     searchToggleBtn.setAttribute('aria-expanded', String(willOpen));
     if (willOpen) {
+      clearStagedFilterEditor();
+      updateExclusionsSummary(activeFilters, { expandIfActive: true });
       switchTab('discover');
       if (searchElement) searchElement.focus();
     }
   });
 }
 
-function applyFilters() {
-  const filters = {
+function readFilterInputs() {
+  return {
     preferredGenre: genreElement.value,
     preferredTag: document.querySelector('#preferred-tag').value,
-    countries: [document.querySelector('#country').value].filter(Boolean),
+    language: languageElement.value,
     hardGenres: [document.querySelector('#hard-genre').value].filter(Boolean),
     hardTags: [document.querySelector('#hard-tag').value].filter(Boolean),
+    softGenres: [document.querySelector('#soft-genre').value].filter(Boolean),
+    softTags: [document.querySelector('#soft-tag').value].filter(Boolean),
     status: statusElement.value,
     search: searchElement.value
   };
-  initializeSession(filters);
+}
+
+function applyFilters({ commitStaged = false } = {}) {
+  if (stagedFilterState && !commitStaged) {
+    updateExclusionsSummary(readFilterInputs());
+    return;
+  }
+  if (commitStaged && stagedFilterState) {
+    sortMode = sortModeElement ? sortModeElement.value : sortMode;
+    clearStagedFilterEditor();
+    closeFilterDrawer();
+  }
+  const filters = readFilterInputs();
+  initializeSession(filters, false);
   saveProduct();
 }
 
+document.querySelector('#cancel-filters')?.addEventListener('click', cancelStagedFilterEditor);
+
+document.querySelector('#clear-soft-filters')?.addEventListener('click', () => {
+  document.querySelector('#soft-genre').value = '';
+  document.querySelector('#soft-tag').value = '';
+  if (stagedFilterState) updateExclusionsSummary(readFilterInputs());
+  else applyFilters();
+});
+
 document.querySelector('#filters').addEventListener('submit', (event) => {
   event.preventDefault();
-  applyFilters();
+  applyFilters({ commitStaged: true });
 });
 
 document.querySelectorAll('#filters select:not(#sort-mode)').forEach((input) => {
-  input.addEventListener('change', applyFilters);
+  input.addEventListener('change', () => applyFilters());
 });
-searchElement.addEventListener('input', applyFilters);
+searchElement.addEventListener('input', () => applyFilters());
 
 if (sortModeElement) {
   sortModeElement.addEventListener('change', () => {
+    if (stagedFilterState) return;
     sortMode = sortModeElement.value;
     initializeSession(activeFilters);
     saveProduct();
@@ -1050,6 +1210,7 @@ if (sortModeElement) {
 
 if (resetTastesButton) {
   resetTastesButton.addEventListener('click', () => {
+    invalidateUndo();
     userPreferences = { genres: {}, tags: {}, authors: {}, status: {} };
     initializeSession(activeFilters);
     saveProduct();
@@ -1057,6 +1218,7 @@ if (resetTastesButton) {
 }
 
 function restoreProduct() {
+  invalidateUndo();
   let data;
   try {
     data = JSON.parse(localStorage.getItem(productKey)) || {};
@@ -1071,18 +1233,24 @@ function restoreProduct() {
   shortlist = asIds(data.shortlist).map((id) => novels.get(id)).filter(Boolean);
   skippedIds = asIds(data.skippedIds);
   readIds = asIds(data.readIds);
+  ratings = normalizeStoredRatings(data.ratings);
   userPreferences = Object.fromEntries(['genres', 'tags', 'authors', 'status'].map((group) => [
     group, Object.fromEntries(Object.entries(data.preferences?.[group] || {}).filter(([, weight]) => Number.isFinite(weight)))
   ]));
   sortMode = data.sortMode === 'catalog' ? 'catalog' : 'recommended';
   evaluatedCount = Number.isInteger(data.evaluatedCount) ? data.evaluatedCount : 0;
-  activeFilters = { ...emptyFilters(), ...data.filters };
+  activeFilters = normalizeFilters(data.filters, catalogue);
+  activeFilters.language = supportedLanguage(activeFilters.language, catalogue);
+  if (![...statusElement.options].some((option) => option.value === activeFilters.status)) {
+    activeFilters.status = 'all';
+  }
   syncFilterInputs(activeFilters);
   initializeSession(activeFilters);
 }
 
 document.querySelector('#reset-product').addEventListener('click', () => {
   if (!window.confirm('Clear the shortlist, history and preferences in this browser?')) return;
+  invalidateUndo();
   try {
     localStorage.removeItem(productKey);
     restoreProduct();
@@ -1119,14 +1287,17 @@ fetch('./catalogue.json')
     document.querySelector('#synthetic-note').hidden = !catalogueVersion.startsWith('SYNTHETIC');
     addOptions('#genre', catalogue.flatMap((novel) => novel.genres));
     addOptions('#hard-genre', catalogue.flatMap((novel) => novel.genres));
+    addOptions('#soft-genre', catalogue.flatMap((novel) => novel.genres));
     addOptions('#preferred-tag', catalogue.flatMap((novel) => novel.tags));
     addOptions('#hard-tag', catalogue.flatMap((novel) => novel.tags));
+    addOptions('#soft-tag', catalogue.flatMap((novel) => novel.tags));
     addOptions('#status', catalogue.map((novel) => novel.status), (value) => value[0].toUpperCase() + value.slice(1));
-    const countryNames = new Intl.DisplayNames(['en'], { type: 'region' });
-    const origins = catalogue.map((novel) => novel.origin).filter(Boolean);
-    addOptions('#country', origins, (code) => countryNames.of(code));
-    document.querySelector('#country').disabled = origins.length === 0;
+    addOptions('#language', catalogue.map((novel) => novel.language));
+    const hasLanguages = languageElement.options.length > 1;
+    languageElement.disabled = !hasLanguages;
+    document.querySelector('#language-note').hidden = hasLanguages;
     restoreProduct();
+    void study.offerConsent();
   })
   .catch((error) => {
     candidateElement.textContent = error.message;

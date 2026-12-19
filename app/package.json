@@ -8,7 +8,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "dev": "node --env-file-if-exists=.env.local scripts/dev.mjs",
-    "test": "node --test backend/p2/api.test.mjs"
+    "test": "node --test backend/p2/api.test.mjs study-ui.test.mjs study/client.test.mjs discovery.test.mjs"
   },
   "dependencies": {
     "mongodb": "^7.10.1"

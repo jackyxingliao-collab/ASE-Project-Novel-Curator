@@ -15,6 +15,7 @@ export function validateCatalogue(catalogue) {
         || !['genres', 'tags'].every((name) => Array.isArray(novel[name]) && novel[name].length
           && novel[name].every((label) => typeof label === 'string' && label.trim()))
         || !(novel.origin === null || /^[A-Z]{2}$/.test(novel.origin))
+        || (novel.language != null && (typeof novel.language !== 'string' || !novel.language || novel.language !== novel.language.trim()))
         || catalogueIds.has(novel.id)) {
       throw new Error('The catalogue contains missing metadata or a duplicate ID.');
     }
@@ -45,6 +46,7 @@ export async function loadNganCatalogue() {
         genres: novel.genres,
         tags: novel.tags,
         origin: null,
+        language: novel.language ?? null,
         status: novel.status ?? null,
         coverUrl: novel.coverUrl ?? null,
         sourceUrl: novel.sourceUrl ?? null,

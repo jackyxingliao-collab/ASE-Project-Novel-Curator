@@ -1,3 +1,4 @@
+import { validFormUrl } from '../../study/form-url.mjs';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import questions from '../../study/questions.json' with { type: 'json' };
@@ -97,20 +98,6 @@ function validSubmission(body) {
     && answers.q1 === 'Yes' && (match === 'verified' || match === 'mismatch');
 }
 
-function validFormTemplate(template) {
-  if (typeof template !== 'string' || !template.startsWith('https://docs.google.com/forms/')
-    || /\s/.test(template) || template.split('STUDY_CODE').length !== 2) return false;
-
-  const url = URL.parse(template);
-  if (!url || url.origin !== 'https://docs.google.com' || url.username || url.password || url.hash
-    || !/^\/forms\/d\/(?:e\/)?[\w-]+\/viewform$/.test(url.pathname)) return false;
-
-  const parameters = [...url.searchParams];
-  const codeFields = parameters.filter(([key, value]) => /^entry\.\d+$/.test(key) && value === 'STUDY_CODE');
-  const sourceFields = parameters.filter(([key, value]) => key === 'usp' && ['pp_url', 'sf_link'].includes(value));
-  return codeFields.length === 1 && sourceFields.length <= 1 && parameters.length === codeFields.length + sourceFields.length;
-}
-
 function exportRow({ start, submission }) {
   return {
     ...start,
@@ -137,7 +124,7 @@ export function createStudyApi({
   const catalogueVersion = catalogue?.catalogueVersion ?? null;
   const novelIds = new Set(catalogue?.novels?.map((novel) => novel.id));
   const versions = { build, catalogueVersion, questionVersion };
-  const formConfigured = validFormTemplate(formTemplate);
+  const formConfigured = validFormUrl(formTemplate, 'STUDY_CODE');
   const configuredDeletionDate = getDeletionDate(retentionDate);
   const liveDeletionDate = mode === 'live' ? getDeletionDate(consentRetentionDate) : null;
   const deletionDate = liveDeletionDate && (!configuredDeletionDate || liveDeletionDate < configuredDeletionDate)
@@ -158,7 +145,9 @@ export function createStudyApi({
 
   function acknowledgement(studyId) {
     const formUrl = formConfigured ? formTemplate.replace('STUDY_CODE', encodeURIComponent(studyId)) : null;
-    return response(200, { saved: true, studyId, formUrl });
+    if (formUrl) return response(200, { saved: true, studyId, formUrl });
+    const formReason = formTemplate ? 'invalid-template' : 'missing-template';
+    return response(200, { saved: true, studyId, formUrl: null, formReason });
   }
 
   async function startVisit(body, key, capabilityHash) {
