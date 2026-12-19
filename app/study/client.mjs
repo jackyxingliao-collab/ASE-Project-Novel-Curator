@@ -1,6 +1,10 @@
 // Pure functions. The product, baseline and added IDs stay on device.
+export function supportedLanguage(saved, catalogue) {
+  return typeof saved === 'string' && catalogue.some(novel => novel.language === saved) ? saved : '';
+}
+
 export function eligible(n,p) {
-  return (!p.countries.length || p.countries.includes(n.origin) && !!n.origin)
+  return (!p.language || n.language === p.language)
     && !n.genres.some(v=>p.hardGenres.includes(v)) && !n.tags.some(v=>p.hardTags.includes(v));
 }
 export function deck(novels,s,revisit=false) {

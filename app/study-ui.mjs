@@ -1,7 +1,10 @@
+import { validFormUrl } from './study/form-url.mjs';
 import { finish, picker, select } from './study/client.mjs';
-import { consentCopy, consentVersion } from './study/consent.mjs';
+import { consentContact, consentCopy, consentVersion } from './study/consent.mjs';
+import { reconcileVisitOnUndo } from './discovery.mjs';
 
 const visitKey = 'nc.study.P2-HYBRID-1';
+const invitationKey = `${visitKey}.invitation.${consentVersion}`;
 const version = 'P2-HYBRID-1';
 const keys = ['q1', 'q2', 'q3'];
 
@@ -55,8 +58,12 @@ function saveVisit(visit) {
   localStorage.setItem(visitKey, JSON.stringify(visit));
 }
 
+let fallbackLock = Promise.resolve();
 function lockVisit(work) {
-  return navigator.locks ? navigator.locks.request(visitKey, work) : Promise.resolve().then(work);
+  if (navigator.locks) return navigator.locks.request(visitKey, work);
+  const runNext = fallbackLock.then(work, work);
+  fallbackLock = runNext.catch(() => {});
+  return runNext;
 }
 
 function newDraft() {
@@ -91,7 +98,8 @@ export function installStudy({ getShortlist, getNovel, getCatalogueVersion }) {
   const open = document.querySelector('#study-open');
   let questions;
   let busy = false;
-  let formUrl = null;
+  let viewVersion = 0;
+  let activeShortlistToken = null;
 
   function product() {
     return { shortlist: getShortlist() };
@@ -103,17 +111,18 @@ export function installStudy({ getShortlist, getNovel, getCatalogueVersion }) {
 
   async function run(work) {
     if (busy) return;
+    const version = viewVersion;
     busy = true;
     dialog.setAttribute('aria-busy', 'true');
     panel.inert = true;
     message('Working…');
     try {
-      await lockVisit(work);
+      await lockVisit(() => version === viewVersion && dialog.open ? work() : undefined);
     } catch (error) {
+      if (version !== viewVersion || !dialog.open) return;
       if (error.status === 410) {
         const visit = readVisit();
         if (visit) saveVisit({ studyId: visit.studyId, phase: 'closed', contact: visit.contact });
-        formUrl = null;
         renderSaved(readVisit());
         message('This study visit is closed.');
       } else {
@@ -123,6 +132,7 @@ export function installStudy({ getShortlist, getNovel, getCatalogueVersion }) {
       busy = false;
       panel.inert = false;
       dialog.removeAttribute('aria-busy');
+      if (dialog.open && version !== viewVersion) void run(() => resume(readVisit()));
     }
   }
 
@@ -133,24 +143,57 @@ export function installStudy({ getShortlist, getNovel, getCatalogueVersion }) {
     return actions;
   }
 
-  async function renderConsent(pending = null) {
-    panel.replaceChildren();
-    const metadata = await api('config');
-    if (!metadata.available || metadata.questionVersion !== version || metadata.consentVersion !== consentVersion
-      || metadata.catalogueVersion !== getCatalogueVersion()) {
-      message('The study is currently unavailable. You can still browse and shortlist novels.');
-      return;
-    }
+  function canJoin(metadata) {
+    return metadata.available && metadata.questionVersion === version && metadata.consentVersion === consentVersion
+      && metadata.catalogueVersion === getCatalogueVersion();
+  }
 
+  function showConsent(metadata, pending = null) {
+    const copy = create('div');
+    copy.className = 'study-consent-copy';
+    copy.tabIndex = 0;
+    copy.setAttribute('role', 'region');
+    copy.setAttribute('aria-label', 'Study consent');
     if (metadata.mode === 'synthetic') {
       const notice = create('p', 'Synthetic rehearsal. The notice below is a preview for team review.');
       notice.className = 'study-notice';
-      panel.append(notice);
+      copy.append(notice);
     }
-    panel.append(...consentCopy.map((text) => create('p', text)),
+    copy.append(...consentCopy.map((text) => create('p', text)));
+    panel.replaceChildren(copy,
       consentActions('Join the study', () => renderEligibility(metadata, pending)));
-    dialog.scrollTop = 0;
     message('');
+    try {
+      sessionStorage.setItem(invitationKey, 'shown');
+    } catch {
+      // The manual study panel is still usable without session storage.
+    }
+  }
+
+  async function renderConsent(pending = null) {
+    panel.replaceChildren();
+    const metadata = await api('config');
+    if (!canJoin(metadata)) {
+      message('The study is currently unavailable. You can still browse and shortlist novels.');
+      return;
+    }
+    showConsent(metadata, pending);
+  }
+
+  function shouldOfferConsent() {
+    return !busy && !dialog.open && !readVisit() && !sessionStorage.getItem(invitationKey);
+  }
+
+  async function offerConsent() {
+    try {
+      if (!shouldOfferConsent()) return;
+      const metadata = await api('config');
+      if (!canJoin(metadata) || !shouldOfferConsent()) return;
+      showConsent(metadata);
+      dialog.showModal();
+    } catch {
+      // Guest browsing stays available when the study API or browser storage fails.
+    }
   }
 
   function renderEligibility(metadata, pending) {
@@ -198,7 +241,6 @@ export function installStudy({ getShortlist, getNovel, getCatalogueVersion }) {
     }
     if (response.started !== true || response.studyId !== visit.studyId) throw new Error('Invalid start acknowledgement');
     saveVisit({ ...visit, phase: 'active' });
-    open.textContent = 'Finish study';
     dialog.close();
     message('');
   }
@@ -270,46 +312,54 @@ export function installStudy({ getShortlist, getNovel, getCatalogueVersion }) {
 
   function acknowledge(visit, response) {
     if (response.saved !== true || response.studyId !== visit.studyId) throw new Error('Invalid save acknowledgement');
-    formUrl = typeof response.formUrl === 'string' ? response.formUrl : null;
+
     const saved = { studyId: visit.studyId, capability: visit.capability, phase: 'saved', contact: visit.contact };
     saveVisit(saved);
-    renderSaved(saved);
+    const url = validFormUrl(response.formUrl, visit.studyId) ? response.formUrl : null;
+    renderSaved(saved, url ? 'ready' : 'unavailable', url);
   }
 
   async function submit(visit) {
+    const version = viewVersion;
     let response;
     try {
       response = await api('submit', visit.submission, visit.capability);
     } catch (error) {
+      if (version !== viewVersion || !dialog.open) return;
       if (error.status === 409) return reopen(visit);
       throw error;
     }
-    acknowledge(visit, response);
+    if (dialog.open && version === viewVersion) acknowledge(visit, response);
   }
 
   async function reopen(visit) {
-    formUrl = null;
-    renderSaved(visit);
-    const response = await api('handoff', { studyId: visit.studyId }, visit.capability);
-    acknowledge(visit, response);
+    const version = viewVersion;
+    if (visit.phase === 'saved') renderSaved(visit, 'loading');
+    else message('Checking whether Part 1 was saved…');
+    try {
+      const response = await api('handoff', { studyId: visit.studyId }, visit.capability);
+      if (dialog.open && version === viewVersion) acknowledge(visit, response);
+    } catch (error) {
+      if (!dialog.open || version !== viewVersion) return;
+      if (error.status === 410 || visit.phase !== 'saved') throw error;
+      renderSaved(visit, 'error');
+    }
   }
 
-  function renderSaved(visit) {
+  function renderSaved(visit, state, formUrl = null) {
     if (visit.phase === 'withdrawn' || visit.phase === 'closed') {
-      open.textContent = 'Study feedback';
       const withdrawn = visit.phase === 'withdrawn';
       panel.replaceChildren(create('p', withdrawn ? 'Your app study record was withdrawn.' : 'This study visit is closed.'),
         create('p', 'Study code: ' + visit.studyId),
-        create('p', 'Contact ' + visit.contact + ' with this study code to request removal from Google Forms, the review sheet and study exports. The study team will verify the request before removing linked data.'));
+        create('p', 'Contact ' + consentContact + ' with this study code to request removal from Google Forms, the review sheet and study exports. The study team will verify the request before removing linked data.'));
       return;
     }
 
-    open.textContent = 'Study feedback';
     const code = create('code', visit.studyId);
     const codeLine = create('p', 'Study code: ');
     codeLine.append(code);
     panel.replaceChildren(create('h3', 'Part 1 saved'), codeLine);
-    if (formUrl) {
+    if (state === 'ready') {
       panel.append(create('p', 'Continue to Google Forms for Part 2. Keep the prefilled study code unchanged and the link private. Leave names and contact details out of comments.'));
       const link = create('a', 'Open Google Forms');
       link.href = formUrl;
@@ -319,7 +369,12 @@ export function installStudy({ getShortlist, getNovel, getCatalogueVersion }) {
       link.className = 'study-link';
       panel.append(link);
     } else {
-      panel.append(create('p', 'The Part 2 link is currently unavailable. You can reopen this panel to check again.'));
+      const descriptions = {
+        loading: 'Checking the Part 2 link…',
+        error: 'Unable to check the Part 2 link. Check your connection and try again.',
+        unavailable: 'The Part 2 link is not configured correctly. You can check again later.'
+      };
+      panel.append(create('p', descriptions[state]));
     }
     panel.append(button('Check form link again', () => void run(() => resume(readVisit())), 'study-btn-secondary'),
       button('Withdraw study data', () => void run(askToWithdraw), 'study-btn-danger'));
@@ -335,7 +390,6 @@ export function installStudy({ getShortlist, getNovel, getCatalogueVersion }) {
     }
     const pending = { studyId: visit.studyId, capability: visit.capability, phase: 'withdrawing', contact: visit.contact };
     saveVisit(pending);
-    formUrl = null;
     renderPending(pending);
     await withdraw(pending);
   }
@@ -385,24 +439,45 @@ export function installStudy({ getShortlist, getNovel, getCatalogueVersion }) {
     void run(() => resume(readVisit()));
   });
   dialog.querySelector('#study-close').addEventListener('click', () => dialog.close());
-  dialog.addEventListener('close', () => { formUrl = null; });
-  window.addEventListener('storage', (event) => {
-    if (event.key !== visitKey && event.key !== null) return;
-    formUrl = null;
+  dialog.addEventListener('close', () => {
+    viewVersion++;
+    panel.replaceChildren();
     if (dialog.open && !busy) void run(() => resume(readVisit()));
   });
-  try {
-    if (readVisit()?.phase === 'active') open.textContent = 'Finish study';
-  } catch {
-    // A browser with blocked storage can still browse as a guest.
-  }
+  window.addEventListener('storage', (event) => {
+    if (event.key !== visitKey && event.key !== null) return;
+    activeShortlistToken = null;
+    viewVersion++;
+    panel.replaceChildren();
+    if (dialog.open && !busy) void run(() => resume(readVisit()));
+  });
 
   return {
+    offerConsent,
     recordShortlist(id) {
       void lockVisit(() => {
         const visit = readVisit();
         if (visit?.phase === 'active' && !visit.baseline.includes(id) && !visit.added.includes(id)) {
           saveVisit({ ...visit, added: [...visit.added, id] });
+          activeShortlistToken = { studyId: visit.studyId, novelId: id };
+        } else {
+          activeShortlistToken = null;
+        }
+      }).catch(() => {
+        document.querySelector('#product-warning').hidden = false;
+      });
+    },
+    undoShortlist(id) {
+      void lockVisit(() => {
+        const token = activeShortlistToken;
+        activeShortlistToken = null;
+        if (!token || token.novelId !== id) return;
+        const visit = readVisit();
+        if (visit?.phase !== 'active' || visit.studyId !== token.studyId) return;
+        const { visit: reconciled, changed } = reconcileVisitOnUndo(visit, id);
+        if (changed) {
+          saveVisit(reconciled);
+          if (dialog.open && !busy && questions) renderPartOne(reconciled);
         }
       }).catch(() => {
         document.querySelector('#product-warning').hidden = false;

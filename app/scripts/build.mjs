@@ -6,9 +6,11 @@ import { validateCatalogue } from './catalogue.mjs';
 export const assets = new Map([
   ['index.html', 'index.html'],
   ['app.js', 'app.js'],
+  ['discovery.mjs', 'discovery.mjs'],
   ['styles.css', 'styles.css'],
   ['Novel Curator.png', 'Novel Curator.png'],
   ['study-ui.mjs', 'study-ui.mjs'],
+  ['study/form-url.mjs', 'study/form-url.mjs'],
   ['study/client.mjs', 'study/client.mjs'],
   ['study/consent.mjs', 'study/consent.mjs'],
   ['study/questions.json', 'study/questions.json'],

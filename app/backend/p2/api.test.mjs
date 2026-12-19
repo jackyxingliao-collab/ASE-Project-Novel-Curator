@@ -154,10 +154,31 @@ test('missing and unsafe templates leave accepted Part 1 available for later han
   for (const formTemplate of invalidTemplates) {
     const { start, submission, studyId, call } = fixture({ formTemplate });
     assert.equal((await call('start', start)).status, 201);
-    assert.deepEqual(await call('submit', submission), { status: 200, body: { studyId, saved: true, formUrl: null } });
+    const expected = { status: 200, body: { studyId, saved: true, formUrl: null,
+      formReason: formTemplate ? 'invalid-template' : 'missing-template' } };
+    assert.deepEqual(await call('submit', submission), expected);
+    assert.deepEqual(await call('handoff', { studyId }), expected);
     const [row] = (await call('export', null, exportToken)).body;
     assert.equal(row.answers.q1, 'Yes');
   }
+});
+
+test('independent direct sessions keep their own prefilled code through reopen', async () => {
+  const store = createMemoryStudyStore();
+  const visits = [fixture({ store }), fixture({ store })];
+  assert.ok(visits[0].studyId !== visits[1].studyId);
+  for (const { start, submission, studyId, call } of visits) {
+    await call('start', start);
+    const saved = await call('submit', submission);
+    const reopened = await call('handoff', { studyId });
+    for (const { body } of [saved, reopened]) {
+      assert.ok(body.saved && body.studyId === studyId);
+      assert.ok(new URL(body.formUrl).searchParams.get('entry.123') === studyId);
+    }
+  }
+  const rows = (await visits[0].call('export', null, exportToken)).body;
+  assert.equal(rows.length, 2);
+  assert.ok(visits.every(visit => rows.some(row => row.studyId === visit.studyId && row.submitted)));
 });
 
 test('handoff can use fixed configuration without retaining a copy of the answers client-side', async () => {
